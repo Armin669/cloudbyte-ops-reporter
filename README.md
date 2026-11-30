@@ -11,3 +11,7 @@ It now ranks three views, most active users, busiest hours, and activity by type
 It now filters as well as ranks, with a login-activity view and a per-user breakdown built from list comprehensions.
 
 It now reads the staff roster from users.csv and joins it to the log to report activity by department.
+
+## Section 7: Regex Parsing
+
+Parses the upgraded log with a regular expression and adds reports for most requested paths and failed requests (by department and by path).

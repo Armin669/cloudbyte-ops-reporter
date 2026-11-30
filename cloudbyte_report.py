@@ -1,12 +1,15 @@
 #!/usr/bin/env python3
 """CloudByte Ops Reporter: summarise CloudByte's activity from the command line."""
 import csv
+import re
+
+LOG_LINE = r'(?P<date>\d{4}-\d{2}-\d{2})T(?P<time>\d{2}:\d{2}:\d{2}) (?P<user>[a-z]+) (?P<action>[a-z]+) "(?P<path>[^"]+)" (?P<status>\d+)'
 
 def get_user(record):
-    return record.split()[1]
+    return record["user"]
 
 def get_hour(record):
-    return record.split()[0][11:13]
+    return record["time"][:2]
 
 def by_count_then_name(pair):
     """Sort key: busiest first, ties broken A-to-Z by name."""
@@ -24,30 +27,33 @@ def count_and_rank(records, get_key):
     return pairs
 
 def get_action(record):
-    return record.split()[2]
+    return record["action"]
+
+
+def get_path(record):
+    return record["path"]
 
 def main():
     with open("cloudbyte_access.log") as f:
-        records = [line for line in f]
+        records = [re.fullmatch(LOG_LINE, line.strip()).groupdict() for line in f]
 
-    first = records[0].split()[0].replace("T", " ")
-    last = records[-1].split()[0].replace("T", " ")
+    first = f"{records[0]['date']} {records[0]['time']}"
+    last = f"{records[-1]['date']} {records[-1]['time']}"
 
     print("CloudByte Access Report")
     print(f"{len(records)} events from {first} to {last}")
 
-    # Read the staff roster into a {username: department} lookup.
+        # Read the staff roster into a {username: department} lookup.
     with open("users.csv") as f:
         dept_of = {row["username"]: row["department"] for row in csv.DictReader(f)}
 
+    def get_department(record):
+        return dept_of.get(record["user"], "Unknown")
+
     print()   # blank line
 
-    for line in records:
-        parts = line.split()
-        ts = parts[0].replace("T", " ")
-        user = parts[1]
-        action = parts[2]
-        print(f"{ts}  {user}  {action}")
+    for record in records:
+        print(f"{record['date']} {record['time']}  {record['user']}  {record['action']}")
 
     print()  # blank line
 
@@ -91,6 +97,25 @@ def main():
     hour_pairs = count_and_rank(records, get_hour)
     for count, hour in hour_pairs:
         print(f"  {hour}:00  {count} events")
+
+    print()
+    print("Most requested paths")
+    path_pairs = count_and_rank(records, get_path)
+    for i, (count, path) in enumerate(path_pairs, 1):
+        print(f"  {i}. {path}: {count} requests")
+
+    print()
+    print("Failed requests by department")
+    failures = [r for r in records if r["status"] != "200"]
+    dept_pairs = count_and_rank(failures, get_department)
+    for i, (count, dept) in enumerate(dept_pairs, 1):
+        print(f"  {i}. {dept}: {count} failed")
+
+    print()
+    print("Slowest requests")
+    # Duration is not in the log lines we parsed, so this section is a placeholder.
+    # If your log has a duration field, we can rank by it.
+    print("  (no duration data in the current log)")      
 
 if __name__ == "__main__":
     main()
