@@ -2,6 +2,14 @@
 """CloudByte Ops Reporter: summarise CloudByte's activity from the command line."""
 import csv
 import re
+import argparse
+import logging
+
+logging.basicConfig(
+    level=logging.WARNING,
+    format="%(levelname)s: %(message)s",
+)
+logger = logging.getLogger(__name__)
 
 LOG_LINE = r'(?P<date>\d{4}-\d{2}-\d{2})T(?P<time>\d{2}:\d{2}:\d{2}) (?P<user>[a-z]+) (?P<action>[a-z]+) "(?P<path>[^"]+)" (?P<status>\d+)'
 
@@ -29,13 +37,54 @@ def count_and_rank(records, get_key):
 def get_action(record):
     return record["action"]
 
-
 def get_path(record):
     return record["path"]
 
 def main():
-    with open("cloudbyte_access.log") as f:
-        records = [re.fullmatch(LOG_LINE, line.strip()).groupdict() for line in f]
+    parser = argparse.ArgumentParser(
+        description="CloudByte Access Report"
+    )
+    parser.add_argument(
+        "log",
+        nargs="?",
+        default="cloudbyte_access.log",
+        help="path to the access log (default: cloudbyte_access.log)",
+    )
+    parser.add_argument(
+        "--roster",
+        default="users.csv",
+        help="path to the staff roster CSV (default: users.csv)",
+    )
+    parser.add_argument(
+        "--user",
+        help="user to show the detailed activity block for",
+    )
+    parser.add_argument(
+        "-v",
+        action="store_true",
+        help="show extra detail (INFO messages)",
+    )
+    args = parser.parse_args()
+
+    if args.v:
+        logger.setLevel(logging.INFO)
+
+    # Read the log, skipping malformed lines
+    records = []
+    with open(args.log) as f:
+        for lineno, line in enumerate(f, start=1):
+            line = line.strip()
+            if not line:
+                continue
+            m = re.fullmatch(LOG_LINE, line)
+            if m is None:
+                logger.warning("skipping malformed line %d", lineno)
+                continue
+            records.append(m.groupdict())
+
+    logger.info("loaded %d records from %s", len(records), args.log)
+    if args.user is None:
+        logger.info("no --user given; skipping the per-user report")
 
     first = f"{records[0]['date']} {records[0]['time']}"
     last = f"{records[-1]['date']} {records[-1]['time']}"
@@ -43,8 +92,8 @@ def main():
     print("CloudByte Access Report")
     print(f"{len(records)} events from {first} to {last}")
 
-        # Read the staff roster into a {username: department} lookup.
-    with open("users.csv") as f:
+    # Read the staff roster into a {username: department} lookup.
+    with open(args.roster) as f:
         dept_of = {row["username"]: row["department"] for row in csv.DictReader(f)}
 
     def get_department(record):
@@ -64,6 +113,11 @@ def main():
         print(f"  {rank}. {name}: {count} events")
 
     print()
+    print("Busiest hours")
+    hour_pairs = count_and_rank(records, get_hour)
+    for count, hour in hour_pairs:
+        print(f"  {hour}:00  {count} events")
+
     print()
     print("Activity by type")
     action_pairs = count_and_rank(records, get_action)
@@ -76,14 +130,16 @@ def main():
     for rank, (count, user) in enumerate(count_and_rank(login_records, get_user), 1):
         print(f"  {rank}. {user}: {count} events")
 
-    print()
-    person = "alice"
-    print(f"Activity for {person}")
-    person_records = [record for record in records if get_user(record) == person]
-    for rank, (count, action) in enumerate(count_and_rank(person_records, get_action), 1):
-        print(f"  {rank}. {action}: {count} events")
+    # Per-user block only when --user is given
+    if args.user is not None:
+        print()
+        print(f"Activity for {args.user}")
+        person_records = [record for record in records if get_user(record) == args.user]
+        for rank, (count, action) in enumerate(count_and_rank(person_records, get_action), 1):
+            print(f"  {rank}. {action}: {count} events")
 
     # Activity by department
+    print()
     print("Activity by department")
     dept_counts = {}
     for record in records:
@@ -91,12 +147,7 @@ def main():
         dept = dept_of[user]
         dept_counts[dept] = dept_counts.get(dept, 0) + 1
     for i, (dept, count) in enumerate(sorted(dept_counts.items(), key=lambda x: (-x[1], x[0])), 1):
-        print(f"  {i}. {dept}: {count} events")          
-
-    print("Busiest hours")
-    hour_pairs = count_and_rank(records, get_hour)
-    for count, hour in hour_pairs:
-        print(f"  {hour}:00  {count} events")
+        print(f"  {i}. {dept}: {count} events")
 
     print()
     print("Most requested paths")
@@ -112,10 +163,10 @@ def main():
         print(f"  {i}. {dept}: {count} failed")
 
     print()
-    print("Slowest requests")
-    # Duration is not in the log lines we parsed, so this section is a placeholder.
-    # If your log has a duration field, we can rank by it.
-    print("  (no duration data in the current log)")      
+    print("Failed requests by path")
+    path_pairs = count_and_rank(failures, get_path)
+    for i, (count, path) in enumerate(path_pairs, 1):
+        print(f"  {i}. {path}: {count} failed")
 
 if __name__ == "__main__":
     main()
