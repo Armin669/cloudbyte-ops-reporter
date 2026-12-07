@@ -42,7 +42,7 @@ def get_path(record):
 
 def main():
     parser = argparse.ArgumentParser(
-        description="CloudByte Access Report"
+        description="Summarise a day of CloudByte's access log for the operations team."
     )
     parser.add_argument(
         "log",
