@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""CloudByte Ops Reporter: summarise CloudByte's activity from the command line."""
+"""Summarise a day of CloudByte's access log for the operations team."""
 import csv
 import re
 import argparse
@@ -14,9 +14,11 @@ logger = logging.getLogger(__name__)
 LOG_LINE = r'(?P<date>\d{4}-\d{2}-\d{2})T(?P<time>\d{2}:\d{2}:\d{2}) (?P<user>[a-z]+) (?P<action>[a-z]+) "(?P<path>[^"]+)" (?P<status>\d+)'
 
 def get_user(record):
+    """Return the username from a log record."""
     return record["user"]
 
 def get_hour(record):
+    """Return the hour (first two characters of the time) from a log record."""
     return record["time"][:2]
 
 def by_count_then_name(pair):
@@ -25,6 +27,7 @@ def by_count_then_name(pair):
     return (-count, name)
 
 def count_and_rank(records, get_key):
+    """Count occurrences of a key and return them ranked busiest first."""
     counts = {}
     for record in records:
         key = get_key(record)
@@ -35,12 +38,15 @@ def count_and_rank(records, get_key):
     return pairs
 
 def get_action(record):
+    """Return the action from a log record."""
     return record["action"]
 
 def get_path(record):
+    """Return the path from a log record."""
     return record["path"]
 
 def main():
+    """Parse arguments, read the log and roster, and print the full report."""
     parser = argparse.ArgumentParser(
         description="Summarise a day of CloudByte's access log for the operations team."
     )
@@ -97,6 +103,7 @@ def main():
         dept_of = {row["username"]: row["department"] for row in csv.DictReader(f)}
 
     def get_department(record):
+        """Return the department for the user in a log record."""
         return dept_of.get(record["user"], "Unknown")
 
     print()   # blank line
